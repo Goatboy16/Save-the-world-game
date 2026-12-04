@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zombie Survival</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #111; overflow: hidden; cursor: crosshair; font-family: 'Courier New', monospace; }
+  canvas { display: block; }
+  #ui {
+    position: fixed; top: 0; left: 0; width: 100%; padding: 12px 20px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; z-index: 10;
+  }
+  .ui-box {
+    background: rgba(0,0,0,0.7); border: 1px solid #555; padding: 8px 16px;
+    color: #ccc; font-size: 14px; border-radius: 4px;
+  }
+  .health-bar { width: 200px; height: 16px; background: #333; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .health-fill { height: 100%; background: #e44; transition: width 0.2s; }
+  .wave-text { color: #ff4; font-size: 18px; font-weight: bold; }
+  .coin-text { color: #fd0; font-size: 16px; font-weight: bold; }
+  #overlay {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; z-index: 20;
+    background: rgba(0,0,0,0.85); color: #eee;
+  }
+  #overlay h1 { font-size: 48px; margin-bottom: 10px; }
+  #overlay h2 { font-size: 28px; margin-bottom: 20px; color: #f44; }
+  #overlay p { font-size: 16px; color: #aaa; margin: 4px 0; }
+  #overlay .start-btn {
+    margin-top: 30px; padding: 14px 40px; font-size: 20px;
+    background: #c33; color: #fff; border: none; cursor: pointer;
+    font-family: inherit; border-radius: 4px; pointer-events: all;
+  }
+  #overlay .start-btn:hover { background: #e44; }
+  .controls { margin-top: 20px; text-align: center; }
+  #wave-announce {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    font-size: 52px; color: #f44; font-weight: bold; pointer-events: none;
+    z-index: 15; opacity: 0; transition: opacity 0.3s;
+    text-shadow: 0 0 20px rgba(255,50,50,0.8);
+  }
+  #shop {
+    position: fixed; inset: 0; display: none; flex-direction: column;
+    justify-content: center; align-items: center; z-index: 25;
+    background: rgba(0,0,0,0.92); color: #eee; overflow-y: auto;
+  }
+  #shop h1 { font-size: 40px; margin-bottom: 6px; color: #fd0; }
+  #shop .shop-coins { font-size: 20px; color: #fd0; margin-bottom: 12px; }
+  #shop .shop-items { display: flex; gap: 16px; margin: 16px 0; flex-wrap: wrap; justify-content: center; max-width: 900px; }
+  .shop-card {
+    width: 170px; background: #1a1a1a; border: 2px solid #444; border-radius: 10px;
+    padding: 14px; text-align: center; transition: 0.2s; cursor: pointer;
+  }
+  .shop-card:hover { border-color: #fd0; background: #222; }
+  .shop-card.legendary { border-color: #f80; box-shadow: 0 0 20px rgba(255,136,0,0.3); }
+  .shop-card.epic { border-color: #a4f; box-shadow: 0 0 15px rgba(170,68,255,0.3); }
+  .shop-card.rare { border-color: #4af; box-shadow: 0 0 10px rgba(68,170,255,0.2); }
+  .shop-card.common { border-color: #666; }
+  .shop-card .item-name { font-size: 14px; font-weight: bold; margin: 6px 0 3px; }
+  .shop-card .item-rarity { font-size: 10px; text-transform: uppercase; letter-spacing: 2px; }
+  .shop-card .item-rarity.legendary { color: #f80; }
+  .shop-card .item-rarity.epic { color: #a4f; }
+  .shop-card .item-rarity.rare { color: #4af; }
+  .shop-card .item-rarity.common { color: #888; }
+  .shop-card .item-desc { font-size: 11px; color: #aaa; margin: 4px 0; }
+  .shop-card .item-cost { font-size: 16px; color: #fd0; font-weight: bold; margin-top: 6px; }
+  .shop-card.cant-afford { opacity: 0.4; cursor: not-allowed; }
+  .shop-card .lock-btn {
+    margin-top: 6px; padding: 3px 10px; font-size: 10px;
+    background: #444; color: #ccc; border: 1px solid #666; cursor: pointer;
+    font-family: inherit; border-radius: 3px;
+  }
+  .shop-card .lock-btn:hover { background: #555; }
+  .shop-card .lock-btn.locked { background: #a44; color: #fff; border-color: #c55; }
+  .shop-btn {
+    margin-top: 14px; padding: 10px 24px; font-size: 16px;
+    border: none; cursor: pointer; font-family: inherit; border-radius: 4px;
+  }
+  .reroll-btn { background: #a4f; color: #fff; }
+  .reroll-btn:hover { background: #b6f; }
+  .skip-btn { background: #555; color: #fff; margin-left: 12px; }
+  .skip-btn:hover { background: #777; }
+  .shop-weapon-info { font-size: 11px; color: #8cf; margin-top: 8px; padding-top: 8px; border-top: 1px solid #333; }
+  /* Inventory bar */
+  #inv-bar {
+    position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; z-index: 30; pointer-events: all;
+  }
+  .inv-slot {
+    width: 60px; height: 60px; background: rgba(0,0,0,0.6); border: 2px solid #444;
+    border-radius: 6px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; cursor: pointer; position: relative; transition: 0.15s;
+  }
+  .inv-slot.active { border-color: #fd0; background: rgba(100,80,0,0.4); }
+  .inv-slot .inv-name { font-size: 8px; color: #ccc; text-align: center; line-height: 1.1; }
+  .inv-slot .inv-key { position: absolute; top: 2px; left: 4px; font-size: 9px; color: #888; }
+  .inv-slot.empty { opacity: 0.3; }
+  .inv-slot.legendary { border-color: #f80; }
+  .inv-slot.epic { border-color: #a4f; }
+  .inv-slot.rare { border-color: #4af; }
+  .inv-slot.active.legendary { background: rgba(120,60,0,0.4); }
+  .inv-slot.active.epic { background: rgba(80,30,120,0.4); }
+  .inv-slot.active.rare { background: rgba(30,80,120,0.4); }
+  .inv-slot .sell-btn {
+    position: absolute; bottom: 2px; right: 2px; font-size: 8px;
+    background: #a33; color: #fff; border: none; border-radius: 3px;
+    padding: 1px 4px; cursor: pointer; font-family: inherit;
+  }
+  .inv-slot .sell-btn:hover { background: #c44; }
+  .inv-slot .sell-value { position: absolute; bottom: 2px; left: 4px; font-size: 8px; color: #fd0; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">
+  <div class="ui-box">
+    <div>HP</div>
+    <div class="health-bar"><div class="health-fill" id="hp-bar"></div></div>
+  </div>
+  <div class="ui-box wave-text" id="wave-display">Wave 1 / 15</div>
+  <div class="ui-box coin-text" id="coin-display">Coins: 0</div>
+  <div class="ui-box" id="timer-display" style="color:#f84;font-size:16px;font-weight:bold;"></div>
+  <div class="ui-box" id="weapon-display">Pistol</div>
+  <div class="ui-box" id="score-display">Score: 0</div>
+</div>
+<div id="wave-announce"></div>
+<div id="inv-bar"></div>
+
+<div id="overlay">
+  <h1>ZOMBIE SURVIVAL</h1>
+  <h2>Survive 15 Waves</h2>
+  <p>WASD - Move | SHIFT - Sprint | R - Reload all</p>
+  <p>All weapons fire at once!</p>
+  <p>Auto-aim & Auto-shoot enabled</p>
+  <p style="color:#fd0;margin-top:10px;">Survive the timer each wave - longer each time!</p>
+  <p style="color:#fd0;">Coins auto-collected at wave end - Shop between waves!</p>
+  <div class="controls"></div>
+  <button class="start-btn" id="start-btn">DROP IN</button>
+</div>
+
+<div id="shop">
+  <h1>WEAPON SHOP</h1>
+  <div class="shop-coins" id="shop-coins">Coins: 0</div>
+  <div style="font-size:12px;color:#888;margin-bottom:8px;">Rarer weapons appear less often. Lock items to keep them on reroll.</div>
+  <div class="shop-items" id="shop-items"></div>
+  <div>
+    <button class="shop-btn reroll-btn" id="reroll-btn">REROLL (3 coins)</button>
+    <button class="shop-btn skip-btn" id="skip-btn">CONTINUE</button>
+  </div>
+  <div id="shop-current" style="margin-top:12px;color:#888;font-size:13px;"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const shopEl = document.getElementById('shop');
+const hpBar = document.getElementById('hp-bar');
+const waveDisplay = document.getElementById('wave-display');
+const coinDisplay = document.getElementById('coin-display');
+const weaponDisplay = document.getElementById('weapon-display');
+const scoreDisplay = document.getElementById('score-display');
+const waveAnnounce = document.getElementById('wave-announce');
+const timerDisplay = document.getElementById('timer-display');
+const shopItemsEl = document.getElementById('shop-items');
+const shopCoinsEl = document.getElementById('shop-coins');
+const shopCurrentEl = document.getElementById('shop-current');
+const invBar = document.getElementById('inv-bar');
+
+let W, H;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+// Game state
+let gameRunning = false;
+let gameOver = false;
+let gameWon = false;
+let score = 0;
+let coins = 0;
+let wave = 1;
+let waveActive = false;
+let waveDelay = 0;
+let spawnTimer = 0;
+let waveTimer = 0;
+let lockedItems = {};
+let particles = [];
+let bullets = [];
+let zombies = [];
+let pickups = [];
+let screenShake = 0;
+let shopOpen = false;
+let rerollCost = 3;
+let dropInAnim = 0;
+let bossWave = false;
+let bossZombie = null;
+
+const keys = {};
+let mouseX = 0, mouseY = 0;
+
+// Weapons catalog - 14 weapons, higher prices
+const weapons = {
+  pistol:       { name: 'Pistol',        fireRate: 8,  damage: 25,  ammo: 30,  spread: 0.08, bullets: 1, speed: 12, rarity: 'common',    cost: 0,   desc: 'Standard sidearm' },
+  revolver:     { name: 'Revolver',      fireRate: 18, damage: 55,  ammo: 6,   spread: 0.03, bullets: 1, speed: 16, rarity: 'common',    cost: 25,  desc: 'Slow but punchy' },
+  smg:          { name: 'SMG',           fireRate: 4,  damage: 15,  ammo: 45,  spread: 0.15, bullets: 1, speed: 14, rarity: 'common',    cost: 30,  desc: 'Fast fire rate' },
+  dualsmg:      { name: 'Dual SMGs',     fireRate: 3,  damage: 12,  ammo: 60,  spread: 0.2,  bullets: 2, speed: 14, rarity: 'rare',      cost: 55,  desc: 'Two guns, double trouble' },
+  shotgun:      { name: 'Shotgun',       fireRate: 20, damage: 18,  ammo: 8,   spread: 0.3,  bullets: 6, speed: 10, rarity: 'rare',      cost: 50,  desc: '6 pellets per shot' },
+  rifle:        { name: 'Assault Rifle', fireRate: 5,  damage: 30,  ammo: 35,  spread: 0.06, bullets: 1, speed: 16, rarity: 'rare',      cost: 60,  desc: 'Accurate & powerful' },
+  crossbow:     { name: 'Crossbow',      fireRate: 25, damage: 90,  ammo: 15,  spread: 0.02, bullets: 1, speed: 20, rarity: 'rare',      cost: 55,  desc: 'Silent & deadly', pierce: true },
+  flamethrower: { name: 'Flamethrower',  fireRate: 2,  damage: 8,   ammo: 80,  spread: 0.25, bullets: 3, speed: 6,  rarity: 'epic',      cost: 90,  desc: 'Short range fire spray', flame: true },
+  sniper:       { name: 'Sniper',        fireRate: 30, damage: 150, ammo: 10,  spread: 0.01, bullets: 1, speed: 28, rarity: 'epic',      cost: 100, desc: 'Massive single-target', pierce: true },
+  minigun:      { name: 'Minigun',       fireRate: 2,  damage: 14,  ammo: 120, spread: 0.18, bullets: 1, speed: 14, rarity: 'epic',      cost: 110, desc: 'Insane fire rate' },
+  grenade:      { name: 'Grenade Launcher', fireRate: 35, damage: 120, ammo: 8, spread: 0.04, bullets: 1, speed: 8, rarity: 'epic',     cost: 95,  desc: 'Bouncing explosives', explosive: true },
+  rpg:          { name: 'RPG',           fireRate: 45, damage: 250, ammo: 5,   spread: 0.02, bullets: 1, speed: 8,  rarity: 'legendary', cost: 150, desc: 'Massive area damage', explosive: true },
+  laser:        { name: 'Laser Cannon',  fireRate: 3,  damage: 45,  ammo: 70,  spread: 0.0,  bullets: 1, speed: 30, rarity: 'legendary', cost: 160, desc: 'Piercing beam', pierce: true },
+  railgun:      { name: 'Railgun',       fireRate: 50, damage: 400, ammo: 4,   spread: 0.0,  bullets: 1, speed: 40, rarity: 'legendary', cost: 180, desc: 'One shot, one kill', pierce: true },
+};
+
+// Rarity weights for rolling (lower = harder to get)
+const rarityWeights = { common: 50, rare: 30, epic: 15, legendary: 5 };
+
+// Inventory system - 6 slots
+const INVENTORY_SIZE = 6;
+let inventory = []; // array of weapon keys
+let activeSlot = 0;
+
+function getSellPrice(key) {
+  return Math.floor(weapons[key].cost * 0.5);
+}
+
+function sellWeapon(slotIdx) {
+  const key = inventory[slotIdx];
+  if (!key) return;
+  // Must keep at least 1 weapon
+  if (inventory.filter(Boolean).length <= 1) return;
+  const refund = getSellPrice(key);
+  coins += refund;
+  inventory[slotIdx] = null;
+  weaponStates[slotIdx] = null;
+  coinDisplay.textContent = `Coins: ${coins}`;
+  updateWeaponDisplay();
+  renderInventory();
+  if (shopOpen) renderShop();
+}
+
+function renderInventory() {
+  invBar.innerHTML = '';
+  for (let i = 0; i < INVENTORY_SIZE; i++) {
+    const slot = document.createElement('div');
+    const wepKey = inventory[i];
+    if (wepKey) {
+      const w = weapons[wepKey];
+      slot.className = `inv-slot active ${w.rarity}`;
+      slot.innerHTML = `<div class="inv-key">${i + 1}</div><div class="inv-name">${w.name}</div>`;
+      // Show sell button during shop (not for pistol, not if last weapon)
+      if (shopOpen && inventory.filter(Boolean).length > 1) {
+        const sellVal = getSellPrice(wepKey);
+        const valLabel = document.createElement('div');
+        valLabel.className = 'sell-value';
+        valLabel.textContent = `${sellVal}g`;
+        slot.appendChild(valLabel);
+        const sellBtn = document.createElement('button');
+        sellBtn.className = 'sell-btn';
+        sellBtn.textContent = 'SELL';
+        const idx = i;
+        sellBtn.addEventListener('click', (e) => { e.stopPropagation(); sellWeapon(idx); });
+        slot.appendChild(sellBtn);
+      }
+    } else {
+      slot.className = 'inv-slot empty';
+      slot.innerHTML = `<div class="inv-key">${i + 1}</div><div class="inv-name">Empty</div>`;
+    }
+    invBar.appendChild(slot);
+  }
+}
+
+// Player
+const player = {
+  x: 0, y: 0, r: 16, speed: 3.5, hp: 100, maxHp: 100,
+  angle: 0, iFrames: 0, sprintStamina: 100
+};
+
+// Per-weapon state for each inventory slot
+let weaponStates = []; // { key, ammo, cooldown, reloading, reloadTime }
+
+function initWeaponState(key) {
+  const w = weapons[key];
+  return { key, ammo: w.ammo, cooldown: 0, reloading: false, reloadTime: 0 };
+}
+
+function updateWeaponDisplay() {
+  const names = inventory.filter(Boolean).map(k => weapons[k].name);
+  weaponDisplay.textContent = names.join(' + ') || 'Pistol';
+}
+
+// Wave config
+function getWaveConfig(w) {
+  const duration = (20 + w * 5) * 60;
+  const hpMult = 1 + (w - 1) * 0.25;
+  const speedMult = 1 + (w - 1) * 0.08;
+  const spawnRate = Math.max(8, 40 - w * 2);
+  let types = ['normal'];
+  if (w >= 3) types.push('fast');
+  if (w >= 5) types.push('tank');
+  if (w >= 7) types.push('sprinter');
+  if (w >= 10) types.push('boss');
+  if (w >= 13) types.push('mega');
+  return { duration, hpMult, speedMult, spawnRate, types };
+}
+
+const zombieTemplates = {
+  normal:   { r: 14, speed: 1.8, hp: 60,  color: '#5a5', damage: 10, score: 10, coins: 2 },
+  fast:     { r: 11, speed: 3.2, hp: 35,  color: '#8a4', damage: 8,  score: 15, coins: 3 },
+  tank:     { r: 20, speed: 1.2, hp: 180, color: '#484', damage: 22, score: 25, coins: 5 },
+  sprinter: { r: 12, speed: 4.5, hp: 45,  color: '#aa3', damage: 14, score: 20, coins: 4 },
+  boss:     { r: 28, speed: 1.0, hp: 500, color: '#363', damage: 35, score: 100, coins: 15 },
+  mega:     { r: 35, speed: 0.9, hp: 800, color: '#252', damage: 50, score: 200, coins: 25 },
+};
+
+// Desert decoration
+let cacti = [], rocks = [], tumbleweeds = [];
+function generateDesert() {
+  cacti = []; rocks = []; tumbleweeds = [];
+  for (let i = 0; i < 12; i++) cacti.push({ x: Math.random() * W, y: Math.random() * H, size: 10 + Math.random() * 15, type: Math.floor(Math.random() * 3) });
+  for (let i = 0; i < 20; i++) rocks.push({ x: Math.random() * W, y: Math.random() * H, r: 3 + Math.random() * 8, shade: Math.random() * 0.3 });
+  for (let i = 0; i < 4; i++) tumbleweeds.push({ x: Math.random() * W, y: Math.random() * H, r: 8 + Math.random() * 6, vx: 0.3 + Math.random() * 0.5, rot: 0 });
+}
+
+function spawnZombie(w) {
+  const cfg = getWaveConfig(w);
+  const type = cfg.types[Math.floor(Math.random() * cfg.types.length)];
+  const tmpl = zombieTemplates[type];
+  let x, y;
+  const side = Math.floor(Math.random() * 4);
+  if (side === 0) { x = -30; y = Math.random() * H; }
+  else if (side === 1) { x = W + 30; y = Math.random() * H; }
+  else if (side === 2) { x = Math.random() * W; y = -30; }
+  else { x = Math.random() * W; y = H + 30; }
+  zombies.push({
+    x, y, r: tmpl.r, type,
+    speed: tmpl.speed * cfg.speedMult,
+    hp: tmpl.hp * cfg.hpMult, maxHp: tmpl.hp * cfg.hpMult,
+    color: tmpl.color, damage: tmpl.damage + Math.floor(w / 2) * 3,
+    score: tmpl.score, coins: tmpl.coins + Math.floor(w / 3), hitFlash: 0
+  });
+}
+
+function spawnCoin(x, y, amount) {
+  for (let i = 0; i < amount; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * 20;
+    pickups.push({ x: x + Math.cos(angle) * dist, y: y + Math.sin(angle) * dist, type: 'coin', life: 360, value: 1, bobPhase: Math.random() * Math.PI * 2 });
+  }
+  if (Math.random() < 0.15) pickups.push({ x: x + (Math.random()-0.5)*20, y: y + (Math.random()-0.5)*20, type: 'health', life: 300, bobPhase: 0 });
+}
+
+function addParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = 1 + Math.random() * 3;
+    particles.push({ x, y, vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd, life: 20 + Math.random() * 20, color, r: 2 + Math.random() * 3 });
+  }
+}
+
+function fireWeaponSlot(ws) {
+  if (ws.ammo <= 0 || ws.reloading) return;
+  if (ws.cooldown > 0) return;
+  const wep = weapons[ws.key];
+  ws.ammo--;
+  ws.cooldown = wep.fireRate;
+  for (let i = 0; i < wep.bullets; i++) {
+    const spread = (Math.random() - 0.5) * wep.spread * 2;
+    const angle = player.angle + spread;
+    bullets.push({
+      x: player.x + Math.cos(angle) * 22, y: player.y + Math.sin(angle) * 22,
+      vx: Math.cos(angle) * wep.speed, vy: Math.sin(angle) * wep.speed,
+      life: wep.flame ? 20 : 60, damage: wep.damage,
+      explosive: wep.explosive || false, pierce: wep.pierce || false, flame: wep.flame || false
+    });
+  }
+  const shake = wep.explosive ? 8 : ws.key === 'shotgun' ? 5 : ws.key === 'railgun' ? 10 : 2;
+  screenShake = Math.max(screenShake, shake);
+  addParticles(player.x + Math.cos(player.angle) * 24, player.y + Math.sin(player.angle) * 24, wep.flame ? '#f80' : '#ff8', 2);
+  if (ws.ammo <= 0) startReloadSlot(ws);
+}
+
+function startReloadSlot(ws) {
+  if (ws.reloading || ws.ammo === weapons[ws.key].ammo) return;
+  ws.reloading = true;
+  const k = ws.key;
+  ws.reloadTime = k === 'minigun' ? 80 : k === 'rpg' ? 90 : k === 'railgun' ? 100 : 50;
+}
+
+function fireAllWeapons() {
+  for (const ws of weaponStates) { if (ws) fireWeaponSlot(ws); }
+}
+
+function updateAllWeapons() {
+  for (const ws of weaponStates) {
+    if (!ws) continue;
+    if (ws.cooldown > 0) ws.cooldown--;
+    if (ws.reloading) {
+      ws.reloadTime--;
+      if (ws.reloadTime <= 0) { ws.ammo = weapons[ws.key].ammo; ws.reloading = false; }
+    }
+  }
+}
+
+function isBossWave(w) { return w % 3 === 0; }
+
+function getBossStats(w) {
+  const tier = Math.floor(w / 3); // 1,2,3,4,5
+  return {
+    r: 36 + tier * 8,
+    speed: 1.0 + tier * 0.2,
+    hp: 1500 + tier * 1500,
+    color: tier >= 4 ? '#401020' : tier >= 3 ? '#302040' : tier >= 2 ? '#203020' : '#363',
+    damage: 40 + tier * 20,
+    score: 200 * tier,
+    coins: 25 + tier * 15,
+    name: tier >= 5 ? 'MEGA LORD' : tier >= 4 ? 'DEATH KING' : tier >= 3 ? 'OVERLORD' : tier >= 2 ? 'BRUTE' : 'BOSS'
+  };
+}
+
+function spawnBoss(w) {
+  const stats = getBossStats(w);
+  const side = Math.floor(Math.random() * 4);
+  let x, y;
+  if (side === 0) { x = -40; y = H / 2; }
+  else if (side === 1) { x = W + 40; y = H / 2; }
+  else if (side === 2) { x = W / 2; y = -40; }
+  else { x = W / 2; y = H + 40; }
+  const boss = {
+    x, y, r: stats.r, type: 'waveboss',
+    speed: stats.speed, hp: stats.hp, maxHp: stats.hp,
+    color: stats.color, damage: stats.damage,
+    score: stats.score, coins: stats.coins, hitFlash: 0,
+    bossName: stats.name, isBoss: true
+  };
+  zombies.push(boss);
+  bossZombie = boss;
+}
+
+function announceWave(w) {
+  if (w > 15) return;
+  if (isBossWave(w)) {
+    waveAnnounce.textContent = `BOSS FIGHT!`;
+    waveAnnounce.style.color = '#f80';
+  } else {
+    waveAnnounce.textContent = `WAVE ${w}`;
+    waveAnnounce.style.color = '#f44';
+  }
+  waveAnnounce.style.opacity = 1;
+  setTimeout(() => { waveAnnounce.style.opacity = 0; }, 1500);
+}
+
+function startWave(w) {
+  bossWave = isBossWave(w);
+  bossZombie = null;
+  if (bossWave) {
+    waveTimer = 0; // no timer for boss waves
+    spawnTimer = 0;
+    waveActive = true;
+    announceWave(w);
+    waveDisplay.textContent = `Wave ${w} / 15 - BOSS`;
+    timerDisplay.textContent = 'BOSS';
+    timerDisplay.style.color = '#f80';
+    spawnBoss(w);
+  } else {
+    const cfg = getWaveConfig(w);
+    waveTimer = cfg.duration;
+    spawnTimer = 0;
+    waveActive = true;
+    announceWave(w);
+    waveDisplay.textContent = `Wave ${w} / 15`;
+  }
+}
+
+function collectAllCoins() {
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    if (pickups[i].type === 'coin') { coins += pickups[i].value; pickups.splice(i, 1); }
+  }
+  coinDisplay.textContent = `Coins: ${coins}`;
+}
+
+// Shop - weighted rarity rolls
+let shopItems = [];
+
+function weightedRandomWeapon(exclude) {
+  const pool = Object.keys(weapons).filter(k => k !== 'pistol' && !exclude.includes(k));
+  // Build weighted pool
+  let totalWeight = 0;
+  const weighted = [];
+  for (const k of pool) {
+    const w = rarityWeights[weapons[k].rarity];
+    weighted.push({ key: k, weight: w });
+    totalWeight += w;
+  }
+  let roll = Math.random() * totalWeight;
+  for (const entry of weighted) {
+    roll -= entry.weight;
+    if (roll <= 0) return entry.key;
+  }
+  return weighted[weighted.length - 1].key;
+}
+
+function rollShopItems() {
+  const newItems = [];
+  const lockedKeys = Object.keys(lockedItems).filter(k => lockedItems[k]);
+  const exclude = [...lockedKeys];
+  // Keep locked in their slots
+  for (let i = 0; i < 3; i++) {
+    if (shopItems[i] && lockedItems[shopItems[i]]) {
+      newItems.push(shopItems[i]);
+    } else {
+      // Weighted random, avoid duplicates
+      const pick = weightedRandomWeapon([...exclude, ...newItems]);
+      newItems.push(pick);
+    }
+  }
+  shopItems = newItems;
+}
+
+function renderShop() {
+  shopItemsEl.innerHTML = '';
+  shopCoinsEl.textContent = `Coins: ${coins}`;
+  const invNames = inventory.filter(Boolean).map(k => weapons[k].name).join(', ') || 'Pistol';
+  shopCurrentEl.textContent = `Inventory: ${invNames} (${inventory.filter(Boolean).length}/${INVENTORY_SIZE} slots)`;
+  for (const key of shopItems) {
+    const w = weapons[key];
+    const canAfford = coins >= w.cost;
+    const invFull = inventory.filter(Boolean).length >= INVENTORY_SIZE && !inventory.includes(key);
+    const isLocked = !!lockedItems[key];
+    const card = document.createElement('div');
+    card.className = `shop-card ${w.rarity}${canAfford && !invFull ? '' : ' cant-afford'}`;
+    card.innerHTML = `
+      <div class="item-rarity ${w.rarity}">${w.rarity}</div>
+      <div class="item-name">${w.name}</div>
+      <div class="item-desc">${w.desc}</div>
+      <div class="shop-weapon-info">
+        DMG: ${w.damage} | Rate: ${Math.round(60/w.fireRate)}/s | Ammo: ${w.ammo}
+        ${w.bullets > 1 ? ' | x' + w.bullets : ''}
+        ${w.explosive ? ' | EXPLOSIVE' : ''}${w.pierce ? ' | PIERCE' : ''}${w.flame ? ' | FLAME' : ''}
+      </div>
+      <div class="item-cost">${w.cost} coins</div>
+      ${invFull && canAfford ? '<div style="color:#f84;font-size:10px;margin-top:4px;">Inventory full!</div>' : ''}
+    `;
+    const lockBtn = document.createElement('button');
+    lockBtn.className = `lock-btn${isLocked ? ' locked' : ''}`;
+    lockBtn.textContent = isLocked ? 'LOCKED' : 'LOCK';
+    lockBtn.addEventListener('click', (e) => { e.stopPropagation(); lockedItems[key] = !lockedItems[key]; renderShop(); });
+    card.appendChild(lockBtn);
+
+    if (canAfford && !invFull) {
+      card.addEventListener('click', (e) => {
+        if (e.target.classList.contains('lock-btn')) return;
+        coins -= w.cost;
+        // Add to first empty slot
+        for (let s = 0; s < INVENTORY_SIZE; s++) {
+          if (!inventory[s]) {
+            inventory[s] = key;
+            weaponStates[s] = initWeaponState(key);
+            break;
+          }
+        }
+        updateWeaponDisplay();
+        coinDisplay.textContent = `Coins: ${coins}`;
+        renderInventory();
+        renderShop(); // re-render to update slot count
+      });
+    }
+    shopItemsEl.appendChild(card);
+  }
+}
+
+function openShop() {
+  shopOpen = true;
+  rerollCost = 3;
+  // Keep locked items from previous shop - only reroll unlocked slots
+  document.getElementById('reroll-btn').textContent = `REROLL (${rerollCost} coins)`;
+  rollShopItems();
+  renderShop();
+  renderInventory(); // show sell buttons
+  shopEl.style.display = 'flex';
+}
+
+function closeShop() {
+  shopOpen = false;
+  // Don't clear lockedItems - they persist to next shop visit
+  shopEl.style.display = 'none';
+  renderInventory(); // hide sell buttons
+  waveDelay = 90;
+}
+
+document.getElementById('reroll-btn').addEventListener('click', () => {
+  if (coins >= rerollCost) {
+    coins -= rerollCost;
+    rerollCost += 1;
+    document.getElementById('reroll-btn').textContent = `REROLL (${rerollCost} coins)`;
+    coinDisplay.textContent = `Coins: ${coins}`;
+    rollShopItems();
+    renderShop();
+  }
+});
+document.getElementById('skip-btn').addEventListener('click', closeShop);
+
+function endGame(won) {
+  gameRunning = false;
+  gameOver = true;
+  gameWon = won;
+  overlay.style.display = 'flex';
+  const btn = document.getElementById('start-btn');
+  if (won) {
+    overlay.querySelector('h1').textContent = 'YOU SURVIVED!';
+    overlay.querySelector('h2').textContent = 'All 15 waves cleared!';
+    overlay.querySelector('h2').style.color = '#4f4';
+  } else {
+    overlay.querySelector('h1').textContent = 'GAME OVER';
+    overlay.querySelector('h2').textContent = `Died on Wave ${wave}`;
+    overlay.querySelector('h2').style.color = '#f44';
+  }
+  btn.textContent = 'PLAY AGAIN';
+  overlay.querySelector('.controls').innerHTML = `<p style="font-size:22px;color:#ff4;margin-top:10px;">Score: ${score} | Coins earned: ${coins}</p>`;
+}
+
+function resetGame() {
+  player.x = W / 2; player.y = -60;
+  player.hp = 100; player.maxHp = 100;
+  player.iFrames = 0;
+  player.sprintStamina = 100;
+  inventory = ['pistol', null, null, null, null, null];
+  weaponStates = [initWeaponState('pistol'), null, null, null, null, null];
+  activeSlot = 0;
+  updateWeaponDisplay();
+  renderInventory();
+  wave = 1; score = 0; coins = 0; waveTimer = 0;
+  waveActive = false; waveDelay = 0;
+  zombies = []; bullets = []; particles = []; pickups = [];
+  gameOver = false; gameWon = false; gameRunning = true;
+  shopOpen = false; lockedItems = {}; shopEl.style.display = 'none';
+  bossWave = false; bossZombie = null;
+  timerDisplay.textContent = '';
+  dropInAnim = 90;
+  overlay.style.display = 'none';
+  coinDisplay.textContent = 'Coins: 0';
+  scoreDisplay.textContent = 'Score: 0';
+  generateDesert();
+}
+
+// Input
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === 'r' && gameRunning && !shopOpen) {
+    for (const ws of weaponStates) { if (ws) startReloadSlot(ws); }
+  }
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+window.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+document.getElementById('start-btn').addEventListener('click', () => { resetGame(); });
+
+// Draw player
+function drawPlayer() {
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.globalAlpha = player.iFrames > 0 ? 0.5 : 1;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(0, player.r + 2, player.r * 1.2, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.rotate(player.angle);
+  ctx.fillStyle = '#2a2a3a'; ctx.fillRect(-6, 6, 5, 10); ctx.fillRect(2, 6, 5, 10);
+  ctx.restore();
+  ctx.fillStyle = '#3a3a4a'; ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a4a5a'; ctx.beginPath(); ctx.arc(0, -1, player.r * 0.7, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-player.r * 0.6, -4); ctx.lineTo(player.r * 0.6, -4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -player.r * 0.7); ctx.lineTo(0, player.r * 0.5); ctx.stroke();
+  ctx.fillStyle = '#d4a574'; ctx.beginPath(); ctx.arc(0, -2, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.rotate(player.angle);
+  ctx.fillStyle = '#111'; ctx.fillRect(-7, -5, 6, 3); ctx.fillRect(1, -5, 6, 3);
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.moveTo(-1, -3.5); ctx.lineTo(1, -3.5); ctx.stroke();
+  ctx.fillStyle = '#c33'; ctx.fillRect(-8, -8, 16, 3);
+  ctx.fillStyle = '#a22'; ctx.beginPath(); ctx.moveTo(-8, -7); ctx.lineTo(-14, -4); ctx.lineTo(-10, -6); ctx.fill();
+  // Draw all guns stacked
+  ctx.fillStyle = '#d4a574'; ctx.fillRect(8, -3, 8, 5);
+  const ownedWeapons = inventory.filter(Boolean);
+  const gunCount = ownedWeapons.length;
+  const gunSpread = gunCount > 1 ? 6 : 0;
+  for (let g = 0; g < gunCount; g++) {
+    const gk = ownedWeapons[g];
+    let gunLen = 16, gunW = 4;
+    if (gk === 'sniper' || gk === 'railgun') { gunLen = 28; gunW = 3; }
+    else if (gk === 'shotgun') { gunLen = 22; gunW = 5; }
+    else if (gk === 'minigun') { gunLen = 24; gunW = 6; }
+    else if (gk === 'rpg' || gk === 'grenade') { gunLen = 26; gunW = 7; }
+    else if (gk === 'laser') { gunLen = 22; gunW = 5; }
+    else if (gk === 'rifle') { gunLen = 22; gunW = 4; }
+    else if (gk === 'flamethrower') { gunLen = 20; gunW = 6; }
+    else if (gk === 'crossbow') { gunLen = 20; gunW = 2; }
+    else if (gk === 'dualsmg') { gunLen = 14; gunW = 3; }
+    const yOff = gunCount > 1 ? (g - (gunCount - 1) / 2) * gunSpread : 0;
+    ctx.fillStyle = '#666'; ctx.fillRect(14, yOff - gunW/2, gunLen, gunW);
+    ctx.fillStyle = '#888'; ctx.fillRect(14 + gunLen - 2, yOff - gunW/2 - 1, 2, gunW + 2);
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+// Main loop
+function update() {
+  if (!gameRunning || shopOpen) return;
+  if (dropInAnim > 0) {
+    dropInAnim--;
+    player.y += (H / 2 - player.y) * 0.08;
+    player.x = W / 2;
+    if (dropInAnim === 1) {
+      for (let i = 0; i < 20; i++) addParticles(player.x, player.y + player.r, '#c9a96e', 1);
+      screenShake = 12; waveDelay = 60;
+    }
+    return;
+  }
+
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup']) dy -= 1;
+  if (keys['s'] || keys['arrowdown']) dy += 1;
+  if (keys['a'] || keys['arrowleft']) dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+  if (dx && dy) { dx *= 0.707; dy *= 0.707; }
+  let speed = player.speed;
+  if (keys['shift'] && player.sprintStamina > 0 && (dx || dy)) {
+    speed *= 2.0; player.sprintStamina = Math.max(0, player.sprintStamina - 0.5);
+  } else { player.sprintStamina = Math.min(100, player.sprintStamina + 0.6); }
+  player.x = Math.max(player.r, Math.min(W - player.r, player.x + dx * speed));
+  player.y = Math.max(player.r, Math.min(H - player.r, player.y + dy * speed));
+
+  let nearest = null, nearestDist = Infinity;
+  for (const z of zombies) { const d = Math.hypot(z.x - player.x, z.y - player.y); if (d < nearestDist) { nearestDist = d; nearest = z; } }
+  if (nearest) player.angle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+  else player.angle = Math.atan2(mouseY - player.y, mouseX - player.x);
+
+  updateAllWeapons();
+  fireAllWeapons();
+  if (player.iFrames > 0) player.iFrames--;
+
+  if (!waveActive && waveDelay > 0) { waveDelay--; if (waveDelay <= 0) startWave(wave); }
+
+  if (waveActive) {
+    if (bossWave) {
+      // Boss wave: no timer, spawn a few adds, wave ends when boss dies
+      spawnTimer--;
+      const addRate = Math.max(30, 90 - wave * 5);
+      if (spawnTimer <= 0) { spawnZombie(wave); spawnTimer = addRate; }
+      // Check if boss is dead
+      if (bossZombie && bossZombie.hp <= 0) {
+        bossZombie = null;
+      }
+      if (!bossZombie || !zombies.some(z => z.isBoss)) {
+        // Boss defeated!
+        waveActive = false;
+        bossWave = false;
+        timerDisplay.textContent = '';
+        for (const z of zombies) { score += z.score; addParticles(z.x, z.y, z.color, 8); spawnCoin(z.x, z.y, z.coins); }
+        zombies = [];
+        scoreDisplay.textContent = `Score: ${score}`;
+        collectAllCoins();
+        screenShake = 20;
+        if (wave >= 15) { endGame(true); return; }
+        wave++;
+        openShop();
+      }
+    } else {
+      // Normal wave: timer-based
+      waveTimer--;
+      const secsLeft = Math.ceil(waveTimer / 60);
+      timerDisplay.textContent = `${secsLeft}s`;
+      timerDisplay.style.color = secsLeft <= 10 ? '#f44' : '#f84';
+      spawnTimer--;
+      if (spawnTimer <= 0) { spawnZombie(wave); spawnTimer = getWaveConfig(wave).spawnRate; }
+      if (waveTimer <= 0) {
+        waveActive = false;
+        timerDisplay.textContent = '';
+        for (const z of zombies) { score += z.score; addParticles(z.x, z.y, z.color, 8); spawnCoin(z.x, z.y, z.coins); }
+        zombies = [];
+        scoreDisplay.textContent = `Score: ${score}`;
+        collectAllCoins();
+        if (wave >= 15) { endGame(true); return; }
+        wave++;
+        openShop();
+      }
+    }
+  }
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx; b.y += b.vy; b.life--;
+    if (b.flame) { b.vx *= 0.95; b.vy *= 0.95; addParticles(b.x, b.y, Math.random() > 0.5 ? '#f80' : '#f40', 1); }
+    if (b.life <= 0 || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) { bullets.splice(i, 1); continue; }
+    let hitSomething = false;
+    for (let j = zombies.length - 1; j >= 0; j--) {
+      const z = zombies[j];
+      const dist = Math.hypot(b.x - z.x, b.y - z.y);
+      if (dist < z.r + 4) {
+        z.hp -= b.damage; z.hitFlash = 6;
+        addParticles(b.x, b.y, b.flame ? '#f80' : '#a44', 5);
+        if (b.explosive) {
+          screenShake = 15;
+          addParticles(b.x, b.y, '#f80', 20); addParticles(b.x, b.y, '#ff4', 15);
+          for (let k = zombies.length - 1; k >= 0; k--) {
+            if (k === j) continue;
+            if (Math.hypot(b.x - zombies[k].x, b.y - zombies[k].y) < 80) { zombies[k].hp -= b.damage * 0.6; zombies[k].hitFlash = 6; }
+          }
+        }
+        if (!b.pierce && !b.flame) hitSomething = true;
+        if (z.hp <= 0) {
+          score += z.score; scoreDisplay.textContent = `Score: ${score}`;
+          addParticles(z.x, z.y, z.color, 12); spawnCoin(z.x, z.y, z.coins); zombies.splice(j, 1);
+        }
+        if (hitSomething) break;
+      }
+    }
+    if (hitSomething) bullets.splice(i, 1);
+  }
+
+  for (const z of zombies) {
+    const angle = Math.atan2(player.y - z.y, player.x - z.x);
+    z.x += Math.cos(angle) * z.speed; z.y += Math.sin(angle) * z.speed;
+    if (z.hitFlash > 0) z.hitFlash--;
+    const dist = Math.hypot(player.x - z.x, player.y - z.y);
+    if (dist < player.r + z.r && player.iFrames <= 0) {
+      player.hp -= z.damage; player.iFrames = 30; screenShake = 8;
+      addParticles(player.x, player.y, '#f44', 8);
+      if (player.hp <= 0) { player.hp = 0; endGame(false); return; }
+    }
+  }
+
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    const p = pickups[i]; p.life--; p.bobPhase = (p.bobPhase || 0) + 0.1;
+    if (p.life <= 0) { pickups.splice(i, 1); continue; }
+    const dist = Math.hypot(player.x - p.x, player.y - p.y);
+    if (p.type === 'coin' && dist < 80) { const a = Math.atan2(player.y - p.y, player.x - p.x); p.x += Math.cos(a) * 3; p.y += Math.sin(a) * 3; }
+    if (dist < player.r + 12) {
+      if (p.type === 'coin') { coins += p.value; coinDisplay.textContent = `Coins: ${coins}`; }
+      else if (p.type === 'health') { player.hp = Math.min(player.maxHp, player.hp + 25); }
+      pickups.splice(i, 1);
+    }
+  }
+
+  for (const t of tumbleweeds) { t.x += t.vx; t.rot += 0.02; if (t.x > W + 20) { t.x = -20; t.y = Math.random() * H; } }
+  for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life--; p.vx *= 0.95; p.vy *= 0.95; if (p.life <= 0) particles.splice(i, 1); }
+
+  hpBar.style.width = (player.hp / player.maxHp * 100) + '%';
+  if (player.hp > 60) hpBar.style.background = '#4a4';
+  else if (player.hp > 30) hpBar.style.background = '#aa4';
+  else hpBar.style.background = '#e44';
+  if (screenShake > 0) screenShake *= 0.8;
+}
+
+function draw() {
+  ctx.save();
+  if (screenShake > 0.5) ctx.translate((Math.random() - 0.5) * screenShake * 2, (Math.random() - 0.5) * screenShake * 2);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#c9a96e'); grad.addColorStop(0.3, '#b8944f'); grad.addColorStop(1, '#a07a3a');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.03)';
+  for (let x = 0; x < W; x += 30) for (let y = 0; y < H; y += 30) if ((x + y) % 60 === 0) { ctx.beginPath(); ctx.arc(x + 10, y + 10, 8, 0, Math.PI * 2); ctx.fill(); }
+
+  for (const r of rocks) { ctx.fillStyle = `rgba(100,80,50,${0.3 + r.shade})`; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2); ctx.fill(); }
+
+  for (const c of cacti) {
+    ctx.fillStyle = '#3a6030'; const s = c.size;
+    ctx.fillRect(c.x - s*0.15, c.y - s, s*0.3, s * 1.2);
+    if (c.type === 0) { ctx.fillRect(c.x - s*0.5, c.y - s*0.6, s*0.35, s*0.2); ctx.fillRect(c.x - s*0.5, c.y - s*0.8, s*0.2, s*0.3); ctx.fillRect(c.x + s*0.15, c.y - s*0.3, s*0.35, s*0.2); ctx.fillRect(c.x + s*0.35, c.y - s*0.6, s*0.2, s*0.35); }
+    else if (c.type === 1) { ctx.fillRect(c.x + s*0.15, c.y - s*0.7, s*0.3, s*0.15); ctx.fillRect(c.x + s*0.3, c.y - s*0.9, s*0.15, s*0.25); }
+    ctx.fillStyle = '#4a7040'; ctx.beginPath(); ctx.arc(c.x, c.y - s * 1.05, s * 0.15, 0, Math.PI * 2); ctx.fill();
+  }
+
+  for (const t of tumbleweeds) { ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.rot); ctx.strokeStyle = '#8a7050'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, t.r, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-t.r, 0); ctx.lineTo(t.r, 0); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -t.r); ctx.lineTo(0, t.r); ctx.stroke(); ctx.restore(); }
+
+  for (const p of pickups) {
+    ctx.globalAlpha = Math.min(1, p.life / 30);
+    const bob = Math.sin(p.bobPhase) * 2;
+    if (p.type === 'coin') {
+      ctx.fillStyle = '#fd0'; ctx.beginPath(); ctx.arc(p.x, p.y + bob, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b90'; ctx.beginPath(); ctx.arc(p.x, p.y + bob, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fd0'; ctx.font = 'bold 7px monospace'; ctx.textAlign = 'center'; ctx.fillText('$', p.x, p.y + bob + 2.5);
+    } else if (p.type === 'health') {
+      ctx.fillStyle = '#f44'; ctx.beginPath(); ctx.arc(p.x, p.y + bob, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center'; ctx.fillText('+', p.x, p.y + bob + 4);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  for (const b of bullets) {
+    if (b.explosive) { ctx.fillStyle = '#f80'; ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ff4'; ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI * 2); ctx.fill(); }
+    else if (b.flame) { ctx.fillStyle = `rgba(255,${100 + Math.random()*100},0,${b.life/20})`; ctx.beginPath(); ctx.arc(b.x, b.y, 4 + Math.random()*3, 0, Math.PI * 2); ctx.fill(); }
+    else if (b.pierce) { ctx.strokeStyle = '#4ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(b.x - b.vx, b.y - b.vy); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+    else { ctx.fillStyle = '#ff4'; ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI * 2); ctx.fill(); }
+  }
+
+  for (const z of zombies) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(z.x, z.y + z.r, z.r * 0.9, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = z.hitFlash > 0 ? '#fff' : z.color; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.stroke();
+    const angle = Math.atan2(player.y - z.y, player.x - z.x);
+    ctx.fillStyle = '#f00';
+    ctx.beginPath(); ctx.arc(z.x + Math.cos(angle - 0.4) * z.r * 0.4, z.y + Math.sin(angle - 0.4) * z.r * 0.4, z.r * 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(z.x + Math.cos(angle + 0.4) * z.r * 0.4, z.y + Math.sin(angle + 0.4) * z.r * 0.4, z.r * 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#200'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(z.x + Math.cos(angle) * z.r * 0.3, z.y + Math.sin(angle) * z.r * 0.3, z.r * 0.25, 0, Math.PI); ctx.stroke();
+    if (z.hp < z.maxHp) { ctx.fillStyle = '#300'; ctx.fillRect(z.x - z.r, z.y - z.r - 8, z.r * 2, 4); ctx.fillStyle = '#f44'; ctx.fillRect(z.x - z.r, z.y - z.r - 8, z.r * 2 * (z.hp / z.maxHp), 4); }
+    if (z.isBoss) {
+      // Boss glow effect
+      ctx.strokeStyle = '#f80'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(z.x, z.y, z.r + 4 + Math.sin(Date.now() / 200) * 2, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#f80'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(z.bossName, z.x, z.y - z.r - 16);
+      // Crown/horns
+      ctx.fillStyle = '#f80';
+      ctx.beginPath(); ctx.moveTo(z.x - z.r * 0.5, z.y - z.r); ctx.lineTo(z.x - z.r * 0.3, z.y - z.r - 12); ctx.lineTo(z.x, z.y - z.r); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(z.x, z.y - z.r); ctx.lineTo(z.x + z.r * 0.3, z.y - z.r - 12); ctx.lineTo(z.x + z.r * 0.5, z.y - z.r); ctx.fill();
+    }
+    else if (z.type === 'boss' || z.type === 'mega') { ctx.fillStyle = '#fff'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center'; ctx.fillText(z.type.toUpperCase(), z.x, z.y - z.r - 12); }
+  }
+
+  if (dropInAnim > 0) { const progress = 1 - dropInAnim / 90; ctx.fillStyle = `rgba(0,0,0,${0.1 + progress * 0.2})`; ctx.beginPath(); ctx.ellipse(W/2, H/2 + 20, 10 + progress * 15, 3 + progress * 5, 0, 0, Math.PI * 2); ctx.fill(); }
+  drawPlayer();
+
+  for (const p of particles) { ctx.globalAlpha = p.life / 40; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (p.life / 40), 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+
+  // Ammo display for all weapons
+  ctx.font = '11px monospace'; ctx.textAlign = 'left';
+  let ammoY = H - 85;
+  for (let s = 0; s < INVENTORY_SIZE; s++) {
+    const ws = weaponStates[s];
+    if (!ws) continue;
+    const wep = weapons[ws.key];
+    if (ws.reloading) {
+      ctx.fillStyle = '#c33';
+      const maxR = ws.key === 'minigun' ? 80 : ws.key === 'rpg' ? 90 : ws.key === 'railgun' ? 100 : 50;
+      ctx.fillText(`${wep.name}: RELOAD`, 20, ammoY);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(20, ammoY + 3, 80, 4);
+      ctx.fillStyle = '#c33'; ctx.fillRect(20, ammoY + 3, 80 * (1 - ws.reloadTime / maxR), 4);
+    } else {
+      ctx.fillStyle = '#ccc';
+      ctx.fillText(`${wep.name}: ${ws.ammo}/${wep.ammo}`, 20, ammoY);
+    }
+    ammoY -= 16;
+  }
+
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(20, H - 60, 80, 6);
+  ctx.fillStyle = player.sprintStamina > 20 ? '#48f' : '#f44';
+  ctx.fillRect(20, H - 60, 80 * (player.sprintStamina / 100), 6);
+
+  // Boss HP bar at top center
+  if (bossWave && bossZombie && bossZombie.hp > 0) {
+    const barW = 400, barH = 20, barX = W / 2 - barW / 2, barY = 55;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(barX - 4, barY - 4, barW + 8, barH + 8);
+    ctx.fillStyle = '#300'; ctx.fillRect(barX, barY, barW, barH);
+    const hpPct = Math.max(0, bossZombie.hp / bossZombie.maxHp);
+    const hpColor = hpPct > 0.5 ? '#f80' : hpPct > 0.25 ? '#f44' : '#f22';
+    ctx.fillStyle = hpColor; ctx.fillRect(barX, barY, barW * hpPct, barH);
+    ctx.strokeStyle = '#888'; ctx.lineWidth = 1; ctx.strokeRect(barX, barY, barW, barH);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(`${bossZombie.bossName} - ${Math.ceil(bossZombie.hp)} HP`, W / 2, barY + 15);
+  }
+
+  if (!waveActive && waveDelay > 0 && wave <= 15 && !shopOpen && dropInAnim <= 0) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(W/2 - 120, H/2 - 20, 240, 40);
+    ctx.fillStyle = '#fff'; ctx.font = '20px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(`Next wave in ${Math.ceil(waveDelay / 60)}...`, W / 2, H / 2 + 7);
+  }
+  ctx.restore();
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+generateDesert();
+loop();
+</script>
+</body>
+</html>
